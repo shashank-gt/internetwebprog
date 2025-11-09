@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SreeSam Kitchen — Recipes</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg1:#fffaf0; --accent:#e64a19; --muted:#555; --card:#ffffff;
+    --shadow:0 8px 24px rgba(17,24,39,0.06);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:'Poppins',system-ui,Arial; background:linear-gradient(180deg,var(--bg1),#f2fbf6);
+    color:#222; padding:22px;
+  }
+  header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+  .logo{background:linear-gradient(135deg,#ff8a65,#ffab91);color:white;padding:12px 14px;border-radius:12px;box-shadow:var(--shadow)}
+  .logo h1{margin:0;font-size:20px}
+  .logo p{margin:0;font-size:12px;opacity:0.95}
+  .controls{margin-left:auto;display:flex;gap:12px;align-items:center}
+  .search{background:var(--card);padding:8px 12px;border-radius:10px;box-shadow:var(--shadow);min-width:260px}
+  .search input{border:0;outline:0;background:transparent;font-size:14px;width:100%}
+  .filterRow{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
+  .chip{padding:8px 12px;border-radius:999px;border:0;background:#fff;cursor:pointer;box-shadow:var(--shadow);font-weight:600}
+  .chip.active{outline:3px solid rgba(230,74,25,0.12);transform:translateY(-3px)}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+  .card{background:var(--card);border-radius:12px;overflow:hidden;box-shadow:var(--shadow);transition:transform .18s}
+  .card:hover{transform:translateY(-6px)}
+  .thumb{height:150px;width:100%;object-fit:cover;display:block}
+  .card-body{padding:12px}
+  .card-body h3{margin:0;color:var(--accent);font-size:16px}
+  .meta{font-size:13px;color:var(--muted);margin:8px 0}
+  .btn{background:linear-gradient(90deg,#6bd4a8,#43a47a);border:0;color:white;padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:700}
+  .btn.secondary{background:#ff7043}
+  footer{margin-top:18px;color:var(--muted);font-size:13px;text-align:center}
+
+  /* modal */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;padding:16px}
+  .modal.show{display:flex}
+  .modal-card{background:#fff;width:100%;max-width:780px;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,0.35);overflow:auto;max-height:90vh}
+  .modal-head{display:flex;justify-content:space-between;align-items:flex-start;padding:16px;border-bottom:1px solid #f0f0f0}
+  .modal-body{padding:16px}
+  .close{background:transparent;border:0;font-size:20px;cursor:pointer;color:var(--accent);font-weight:700}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:720px){ .two-col{grid-template-columns:1fr} }
+  ul{margin:8px 0 0 18px}
+  li{margin:6px 0}
+  .pill{display:inline-block;padding:6px 10px;border-radius:999px;background:linear-gradient(90deg,#fff7ed,#fff1e6);font-weight:700;color:#c24e2b;margin-left:6px}
+  .tag{display:inline-block;padding:6px 8px;border-radius:8px;background:#fff;width:auto}
+</style>
+</head>
+<body>
+  <header>
+    <div class="logo" role="img" aria-label="SreeSam Kitchen logo">
+      <h1>SreeSam Kitchen</h1>
+      <p>Family recipes • Easy & Authentic</p>
+    </div>
+
+    <div class="controls" aria-hidden="false">
+      <div class="search" role="search">
+        <input id="search" placeholder="Search recipes (biriyani, pancake, pizza...)" aria-label="Search recipes">
+      </div>
+      <div class="pill">Mom-friendly</div>
+    </div>
+  </header>
+
+  <div class="filterRow" id="filters" aria-label="Category filters"></div>
+
+  <main>
+    <section class="grid" id="grid"></section>
+  </main>
+
+  <footer>Tip: click "View Details" to see ingredients and step-by-step method — easy to read and follow.</footer>
+
+  <!-- Modal -->
+  <div id="modal" class="modal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card" role="document">
+      <div class="modal-head">
+        <div>
+          <h2 id="mTitle" style="margin:0"></h2>
+          <div id="mMeta" style="color:#666;margin-top:6px;font-size:13px"></div>
+        </div>
+        <div style="text-align:right">
+          <button class="close" id="closeBtn" aria-label="Close">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="two-col">
+          <div>
+            <h3>Ingredients</h3>
+            <ul id="mIngredients"></ul>
+          </div>
+          <div>
+            <h3>Method</h3>
+            <ol id="mSteps"></ol>
+          </div>
+        </div>
+        <div id="mNote" style="margin-top:12px;color:#444"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ----------------------------
+   Recipe data (many entries)
+   Add / edit recipes here.
+-----------------------------*/
+const RECIPES = [
+  // English Breakfasts
+  { id:'r1', name:'Classic Pancakes', category:'English Breakfast', time:20, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1587731602734-21a8b94e1228?auto=format&fit=crop&w=1000&q=60',
+    desc:'Soft, fluffy pancakes for a cozy morning.',
+    ingredients:['150g all-purpose flour','1 tbsp sugar','2 tsp baking powder','1 egg','225ml milk','15g butter (pan)'],
+    steps:['Whisk dry ingredients.','Beat egg into milk and fold into dry mix.','Cook on a hot pan until bubbles form, flip and cook 1–2 min.'],
+    note:'Serve with maple syrup and fresh fruit.'
+  },
+  { id:'r2', name:'Scrambled Eggs & Toast', category:'English Breakfast', time:12, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1523986371872-9d3ba2e2f642?auto=format&fit=crop&w=1000&q=60',
+    desc:'Creamy scrambled eggs, quick and nutritious.',
+    ingredients:['4 eggs','20g butter','30ml milk','salt & pepper','4 slices bread'],
+    steps:['Whisk eggs with milk.','Cook slowly on low heat in butter, stirring until soft curds form.','Toast bread and serve.'],
+    note:'Low heat gives creamier texture.'
+  },
+
+  // French Breakfasts
+  { id:'r3', name:'French Crêpes', category:'French Breakfast', time:30, difficulty:'Moderate',
+    img:'https://images.unsplash.com/photo-1546039907-2e13e6f72f6f?auto=format&fit=crop&w=1000&q=60',
+    desc:'Thin crêpes — sweet or savoury.',
+    ingredients:['250g flour','500ml milk','3 eggs','30g melted butter','1 tbsp sugar (optional)','pinch salt'],
+    steps:['Blend all ingredients into smooth batter.','Cook thin layers on a hot non-stick pan 1–2 min each side.','Fill with jam, lemon & sugar or Nutella.'],
+    note:'Resting batter 30 minutes improves texture.'
+  },
+  { id:'r4', name:'Pain Perdu (French Toast)', category:'French Breakfast', time:15, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1499636136210-6f4ee915583e?auto=format&fit=crop&w=1000&q=60',
+    desc:'Classic French toast — quick and delicious.',
+    ingredients:['4 thick bread slices','2 eggs','120ml milk','1/2 tsp vanilla','butter for frying'],
+    steps:['Whisk eggs, milk and vanilla.','Soak bread briefly and fry until golden both sides.','Serve with honey or fruit.']
+  },
+
+  // Fast Foods
+  { id:'r5', name:'Crispy Chicken Strips', category:'Fast Food', time:35, difficulty:'Moderate',
+    img:'https://images.unsplash.com/photo-1604908177522-7f0b9a5c23c1?auto=format&fit=crop&w=1000&q=60',
+    desc:'Crispy strips — oven-friendly version included.',
+    ingredients:['500g chicken breast','100g flour','2 eggs','120g breadcrumbs','spices: paprika, garlic powder'],
+    steps:['Cut chicken into strips and season.','Coat: flour → egg → breadcrumbs.','Bake at 200°C 15–20 min or shallow-fry until crisp.'],
+    note:'For healthier option, bake on a wire rack with light oil spray.'
+  },
+  { id:'r6', name:'Loaded Veggie Wrap', category:'Fast Food', time:15, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=1000&q=60',
+    desc:'Quick wrap for lunches or snack.',
+    ingredients:['2 large tortillas','200g mixed veg (pepper, carrot, lettuce)','4 tbsp hummus','50g cheese (optional)'],
+    steps:['Spread hummus on tortilla.','Layer veggies and cheese.','Roll tightly and slice.'],
+    note:'Make veg mix in advance for busy mornings.'
+  },
+
+  // Pizzas
+  { id:'r7', name:'Classic Margherita Pizza', category:'Pizza', time:60, difficulty:'Moderate',
+    img:'https://images.unsplash.com/photo-1548365328-7d0b9a3d9aef?auto=format&fit=crop&w=1000&q=60',
+    desc:'Simple and timeless — tomato, mozzarella & basil.',
+    ingredients:['300g pizza dough','120g tomato sauce','150g mozzarella','fresh basil leaves'],
+    steps:['Stretch dough, spread sauce, add cheese.','Bake at 250°C 8–10 min.','Finish with basil.'],
+    note:'Use a pizza stone for best crust.'
+  },
+  { id:'r8', name:'Paneer Tikka Pizza (Indian twist)', category:'Pizza', time:75, difficulty:'Moderate',
+    img:'https://images.unsplash.com/photo-1600723671059-62c5be3a9f2d?auto=format&fit=crop&w=1000&q=60',
+    desc:'Fusion pizza with spiced paneer and onions.',
+    ingredients:['2 pizza bases','200g marinated paneer','150g cheese','1 onion, sliced','bell pepper'],
+    steps:['Top base with sauce, paneer and veg.','Bake 10–12 min.','Sprinkle chaat masala and coriander before serving.'],
+    note:'Marinate paneer for 30+ minutes for better flavor.'
+  },
+
+  // Burgers
+  { id:'r9', name:'Classic Beef Burger', category:'Burgers', time:25, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=1000&q=60',
+    desc:'Juicy patties with fresh toppings.',
+    ingredients:['300g minced beef','2 burger buns','lettuce,tomato,onion','cheese slices','salt & pepper'],
+    steps:['Form patties, season and sear 3–4 min each side.','Assemble with buns and condiments.'],
+    note:'Don’t overwork the meat for juicier patties.'
+  },
+  { id:'r10', name:'Aloo Tikki Burger (Veg)', category:'Burgers', time:35, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1543357480-c9d9a7df0a2e?auto=format&fit=crop&w=1000&q=60',
+    desc:'Indian-spiced potato patties — kid-friendly.',
+    ingredients:['400g boiled potatoes','100g peas','spices: garam masala','3 burger buns','mint chutney'],
+    steps:['Mash potatoes with spices, form patties.','Shallow-fry until crisp.','Assemble with chutney and salad.']
+  },
+
+  // Desserts
+  { id:'r11', name:'Chocolate Mousse', category:'Desserts', time:30, difficulty:'Moderate',
+    img:'https://images.unsplash.com/photo-1586201375761-83865001e3a8?auto=format&fit=crop&w=1000&q=60',
+    desc:'Silky mousse — elegant and easy.',
+    ingredients:['150g dark chocolate','3 eggs (separated)','150ml cream','2 tbsp sugar'],
+    steps:['Melt chocolate and mix with yolks.','Whip whites to soft peaks and fold in.','Fold whipped cream and chill.'],
+    note:'Use pasteurized eggs for safety or heat-treat if serving to kids.'
+  },
+  { id:'r12', name:'Gulab Jamun (Easy)', category:'Desserts', time:45, difficulty:'Moderate',
+    img:'https://images.unsplash.com/photo-1605902711622-cfb43c44367e?auto=format&fit=crop&w=1000&q=60',
+    desc:'Soft syrupy Indian sweet.',
+    ingredients:['200g milk powder','50g flour','60g yogurt','sugar syrup'],
+    steps:['Make soft dough, shape small balls.','Fry on low-medium heat and soak in warm syrup.'],
+    note:'Keep frying temperature low so center cooks through.'
+  },
+
+  // Platters
+  { id:'r13', name:'Mediterranean Platter', category:'Platters', time:20, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=1000&q=60',
+    desc:'Shareable platter — hummus, olives, pita and veg.',
+    ingredients:['200g hummus','80g olives','4 pita breads','vegetable sticks'],
+    steps:['Arrange dips, breads and veg on a large platter.','Garnish with herbs and olive oil.'],
+    note:'Great for gatherings — prepare components ahead.'
+  },
+  { id:'r14', name:'Indian Chaat Platter', category:'Platters', time:30, difficulty:'Moderate',
+    img:'https://images.unsplash.com/photo-1589308078059-7a3c63c6fdfc?auto=format&fit=crop&w=1000&q=60',
+    desc:'Crispy, tangy and spicy chaat components.',
+    ingredients:['papdi/sev','boiled potatoes','tangy chutneys','yogurt'],
+    steps:['Arrange components allowing guests to assemble chaat.','Serve immediately for crunch.']
+  },
+
+  // Indian Dishes
+  { id:'r15', name:'Butter Chicken', category:'Indian', time:60, difficulty:'Moderate',
+    img:'https://images.unsplash.com/photo-1604908177522-7f0b9a5c23c1?auto=format&fit=crop&w=1000&q=60',
+    desc:'Creamy tomato-based chicken curry.',
+    ingredients:['600g boneless chicken','250g tomato puree','100ml cream','40g butter','1 tsp garam masala'],
+    steps:['Marinate and sear chicken.','Cook tomato-butter gravy and add chicken.','Finish with cream and simmer.'],
+    note:'Balance richness for family palates.'
+  },
+  { id:'r16', name:'Palak Paneer', category:'Indian', time:40, difficulty:'Moderate',
+    img:'https://images.unsplash.com/photo-1604908177522-7f0b9a5c23c1?auto=format&fit=crop&w=1000&q=60',
+    desc:'Spinach curry with paneer cubes — healthy and tasty.',
+    ingredients:['500g spinach','250g paneer','onion & tomato','2 tsp ginger-garlic paste'],
+    steps:['Blanch spinach and blend.','Sauté aromatics, add spinach puree and simmer.','Add paneer cubes and finish with cream if desired.'],
+    note:'Shock spinach in cold water after blanching for bright green color.'
+  },
+
+  // Curries
+  { id:'r17', name:'Dal Tadka (Comforting Lentils)', category:'Curry', time:35, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1606851092113-3c1e1a30a5f6?auto=format&fit=crop&w=1000&q=60',
+    desc:'Simple, nourishing lentil curry.',
+    ingredients:['200g toor or masoor dal','1 onion,1 tomato','turmeric','tadka: ghee, cumin, garlic'],
+    steps:['Pressure-cook dal until soft.','Temper with ghee, cumin and garlic.','Serve with rice or rotis.'],
+    note:'Adjust consistency to taste; thicker for rotis, thinner for rice.'
+  },
+  { id:'r18', name:'Kadai Chicken', category:'Curry', time:50, difficulty:'Moderate',
+    img:'https://images.unsplash.com/photo-1604908177522-7f0b9a5c23c1?auto=format&fit=crop&w=1000&q=60',
+    desc:'Spiced wok-style chicken with peppers.',
+    ingredients:['700g chicken pieces','2 tbsp kadai masala','200g bell peppers & onion'],
+    steps:['Sear chicken, add onions and tomatoes.','Add kadai masala and simmer.','Finish with sliced bell peppers and chopped coriander.'],
+    note:'Roasting spices before grinding gives deep flavor.'
+  },
+
+  // Hyderabadi Biryani
+  { id:'r19', name:'Hyderabadi Chicken Biryani (Simplified)', category:'Hyderabadi Biryani', time:90, difficulty:'Hard',
+    img:'https://images.unsplash.com/photo-1604908177522-7f0b9a5c23c1?auto=format&fit=crop&w=1000&q=60',
+    desc:'Layered dum biryani with aromatic spices.',
+    ingredients:['400g basmati rice','800g chicken (with bones)','200g yogurt & spices','80g fried onions','saffron milk'],
+    steps:['Marinate chicken well.','Partially cook rice with whole spices.','Layer rice and chicken, add birista & saffron, dum-cook 35–40 min.'],
+    note:'Marination and slow dum are key for authentic flavor.'
+  },
+  { id:'r20', name:'Veg Hyderabadi-style Biryani', category:'Hyderabadi Biryani', time:75, difficulty:'Moderate',
+    img:'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=60',
+    desc:'Vegetable-packed biryani with fragrant rice.',
+    ingredients:['350g basmati rice','400g mixed vegetables','spices & yogurt','mint & coriander'],
+    steps:['Lightly fry vegetables with spices.','Layer with par-cooked rice, herbs and dum-cook.','Serve with raita.']
+  },
+
+  // More international / comfort dishes
+  { id:'r21', name:'Spaghetti Aglio e Olio', category:'Fast Food', time:20, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1523986115361-5e0f8e6d5bb2?auto=format&fit=crop&w=1000&q=60',
+    desc:'Simple Italian pasta with garlic and olive oil.',
+    ingredients:['200g spaghetti','3 cloves garlic','chili flakes','olive oil','parsley'],
+    steps:['Cook spaghetti al dente.','Sauté garlic in oil, add chili flakes.','Toss pasta and garnish with parsley.']
+  },
+  { id:'r22', name:'Caesar Salad (Classic)', category:'Platters', time:15, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1506806732259-39c2d0268443?auto=format&fit=crop&w=1000&q=60',
+    desc:'Crisp salad with tangy dressing and crunchy croutons.',
+    ingredients:['romaine lettuce','croutons','parmesan','caesar dressing'],
+    steps:['Toss lettuce with dressing, add croutons and parmesan.','Serve chilled.']
+  },
+  { id:'r23', name:'Margarita Cocktail (Mocktail)', category:'Platters', time:5, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1512568400610-62da28bc8a13?auto=format&fit=crop&w=1000&q=60',
+    desc:'Refreshing mocktail for family gatherings.',
+    ingredients:['lime juice','orange juice','ice','salt for rim'],
+    steps:['Rim glass with salt.','Mix juices with ice and serve chilled.']
+  },
+  { id:'r24', name:'Masala Dosa (Simple)', category:'Indian', time:50, difficulty:'Moderate',
+    img:'https://images.unsplash.com/photo-1605475123115-6f3da3c3d9a9?auto=format&fit=crop&w=1000&q=60',
+    desc:'Crispy dosa stuffed with spiced potato filling.',
+    ingredients:['dosa batter','potatoes','mustard seeds','curry leaves','turmeric','onion'],
+    steps:['Make potato masala with spices.','Spread batter thin on hot pan and cook.','Fill dosa with masala and serve with chutney.'],
+    note:'Fermented batter gives best results but store-bought batter works too.'
+  },
+  { id:'r25', name:'Tandoori Chicken (Oven)', category:'Indian', time:70, difficulty:'Moderate',
+    img:'https://images.unsplash.com/photo-1604908177522-7f0b9a5c23c1?auto=format&fit=crop&w=1000&q=60',
+    desc:'Grilled-spiced chicken — oven-friendly version.',
+    ingredients:['1kg chicken pieces','yogurt','tandoori masala','ginger-garlic paste','lemon'],
+    steps:['Marinate chicken overnight.','Bake at 200°C for 30–35 min, finish under broiler for char.']
+  },
+  { id:'r26', name:'Margherita Bruschetta', category:'Platters', time:15, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=1000&q=60',
+    desc:'Toasted bread topped with tomato, basil and cheese.',
+    ingredients:['baguette slices','tomato','basil','mozzarella','olive oil'],
+    steps:['Toast bread, top with tomato and basil, add cheese and broil briefly.']
+  },
+  { id:'r27', name:'Chicken Caesar Wrap', category:'Fast Food', time:20, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=1000&q=60',
+    desc:'Wrap version of Caesar — quick and filling.',
+    ingredients:['tortilla','grilled chicken','lettuce','parmesan','caesar dressing'],
+    steps:['Assemble ingredients in tortilla and roll tight.','Slice and serve.']
+  },
+  { id:'r28', name:'Egg Fried Rice', category:'Fast Food', time:20, difficulty:'Easy',
+    img:'https://images.unsplash.com/photo-1604908177522-7f0b9a5c23c1?auto=format&fit=crop&w=1000&q=60',
+    desc:'Comforting fried rice with egg and veggies.',
+    ingredients:['2 cups cooked rice','2 eggs','mixed veggies','soy sauce','spring onions'],
+    steps:['Scramble eggs and set aside.','Stir-fry veggies, add rice and soy sauce.','Fold in eggs and garnish with spring onion.']
+  }
+];
+/* ----------------------------
+   App logic (pure frontend)
+-----------------------------*/
+const grid = document.getElementById('grid');
+const filtersEl = document.getElementById('filters');
+const searchEl = document.getElementById('search');
+const modal = document.getElementById('modal');
+const closeBtn = document.getElementById('closeBtn');
+const mTitle = document.getElementById('mTitle');
+const mMeta = document.getElementById('mMeta');
+const mIngredients = document.getElementById('mIngredients');
+const mSteps = document.getElementById('mSteps');
+const mNote = document.getElementById('mNote');
+
+let activeCategory = 'All';
+let q = '';
+
+function uniqueCategories(){
+  const cats = Array.from(new Set(RECIPES.map(r=>r.category)));
+  cats.sort();
+  return ['All', ...cats];
+}
+
+function renderFilters(){
+  filtersEl.innerHTML = '';
+  uniqueCategories().forEach(cat=>{
+    const btn = document.createElement('button');
+    btn.className = 'chip' + (cat===activeCategory ? ' active' : '');
+    btn.textContent = cat;
+    btn.onclick = ()=> { activeCategory = cat; renderFilters(); renderGrid(); }
+    filtersEl.appendChild(btn);
+  });
+}
+
+function matches(r){
+  if(activeCategory !== 'All' && r.category !== activeCategory) return false;
+  if(!q) return true;
+  const hay = (r.name + ' ' + r.category + ' ' + r.desc + ' ' + (r.ingredients||[]).join(' ')).toLowerCase();
+  return hay.includes(q.toLowerCase());
+}
+
+function renderGrid(){
+  grid.innerHTML = '';
+  const filtered = RECIPES.filter(matches);
+  filtered.forEach((r, idx)=>{
+    const card = document.createElement('article');
+    card.className = 'card';
+    card.innerHTML = `
+      <img class="thumb" src="${r.img}" alt="${r.name}">
+      <div class="card-body">
+        <h3>${r.name}</h3>
+        <div class="meta">${r.category} • ${r.time || '?'} min ${r.difficulty ? '• ' + r.difficulty : ''}</div>
+        <div style="color:#444;font-size:14px;margin-bottom:10px">${r.desc || ''}</div>
+        <div style="display:flex;gap:8px">
+          <button class="btn" data-idx="${idx}">View Details</button>
+          <button class="btn secondary" onclick="quickAdd(event)">Quick Add</button>
+        </div>
+      </div>
+    `;
+    // the View Details should reference original recipe index in RECIPES; we need correct mapping
+    // find actual index in RECIPES (in case filtered order differs)
+    const actualIndex = RECIPES.indexOf(r);
+    card.querySelector('.btn[data-idx]').onclick = ()=> showDetails(actualIndex);
+    grid.appendChild(card);
+  });
+  if(filtered.length === 0){
+    grid.innerHTML = `<div style="padding:20px;background:#fff;border-radius:12px;box-shadow:var(--shadow);">No recipes found. Try a different search or category.</div>`;
+  }
+}
+
+function showDetails(i){
+  const r = RECIPES[i];
+  if(!r) return;
+  mTitle.textContent = r.name;
+  mMeta.textContent = `${r.category} • ${r.time || '?'} min ${r.difficulty ? '• ' + r.difficulty : ''}`;
+  mIngredients.innerHTML = '';
+  (r.ingredients || []).forEach(it=>{
+    const li = document.createElement('li');
+    li.textContent = it;
+    mIngredients.appendChild(li);
+  });
+  mSteps.innerHTML = '';
+  (r.steps || []).forEach(st=>{
+    const li = document.createElement('li');
+    li.textContent = st;
+    mSteps.appendChild(li);
+  });
+  mNote.textContent = r.note ? 'Note: ' + r.note : '';
+  modal.classList.add('show');
+  modal.setAttribute('aria-hidden','false');
+}
+
+function quickAdd(e){
+  // simple playful placeholder — no backend, so just show a small toast (alert)
+  e.stopPropagation();
+  alert('Quick Add: ingredient reminder added to your notes (simulated).');
+}
+
+closeBtn.onclick = ()=> { modal.classList.remove('show'); modal.setAttribute('aria-hidden','true'); }
+window.onclick = (ev)=> { if(ev.target === modal) { modal.classList.remove('show'); modal.setAttribute('aria-hidden','true'); } }
+
+searchEl.addEventListener('input', (e) => { q = e.target.value; renderGrid(); });
+
+/* init */
+renderFilters();
+renderGrid();
+
+/* Accessibility: allow Enter key on chips and cards */
+filtersEl.addEventListener('keydown', (e)=>{
+  if(e.key === 'Enter' && e.target && e.target.tagName === 'BUTTON'){ e.target.click(); }
+});
+grid.addEventListener('keydown', (e)=>{
+  if(e.key === 'Enter' && e.target && e.target.matches('button')){ e.target.click(); }
+});
+</script>
+</body>
+</html>
